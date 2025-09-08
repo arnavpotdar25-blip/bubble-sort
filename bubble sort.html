@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bubble Sort — Interactive Animation</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#60a5fa; --muted:#94a3b8; --ok:#34d399; --danger:#fb7185;
+    }
+    *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#071028);color:#e6eef8}
+    .app{max-width:1100px;margin:28px auto;padding:18px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:12px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+
+    .toolbar{display:flex;gap:10px;align-items:center}
+    input[type=range]{width:160px}
+    button{background:var(--accent);border:none;color:#04263a;padding:8px 12px;border-radius:10px;font-weight:600;cursor:pointer}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600}
+    button.warn{background:var(--danger);color:white}
+
+    .visual {height:360px;margin-top:16px;border-radius:8px;display:flex;align-items:flex-end;padding:12px;gap:6px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.00));overflow:hidden}
+
+    .bar{flex:1 1 auto;height:40px;background:linear-gradient(180deg,var(--accent),#2563eb);border-radius:6px;display:flex;align-items:flex-end;justify-content:center;color:#04263a;font-weight:700;transition:height 300ms ease, transform 200ms ease;}
+    .bar.small{background:linear-gradient(180deg,#fbbf24,#f97316);}
+    .bar.compare{box-shadow:0 6px 18px rgba(96,165,250,0.12);transform:translateY(-6px)}
+    .bar.swap{background:linear-gradient(180deg,var(--danger),#ef4444);transform:translateY(-10px)}
+
+    .stats{display:flex;gap:12px;align-items:center;margin-top:10px;color:var(--muted)}
+    .stat{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px}
+    .footer{margin-top:16px;color:var(--muted);font-size:13px}
+
+    @media (max-width:700px){.visual{height:220px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Bubble Sort — Interactive Animation</h1>
+      <div style="flex:1"></div>
+    </header>
+
+    <div class="card">
+      <div class="controls toolbar">
+        <label style="font-weight:600">Array size</label>
+        <input id="sizeRange" type="range" min="4" max="80" value="30">
+        <span id="sizeLabel">30</span>
+
+        <label style="margin-left:10px;font-weight:600">Speed</label>
+        <input id="speedRange" type="range" min="1" max="100" value="40">
+        <span id="speedLabel">40</span>
+
+        <button id="shuffleBtn" class="secondary">Shuffle</button>
+        <button id="startBtn">Start</button>
+        <button id="pauseBtn" class="secondary">Pause</button>
+        <button id="stepBtn" class="secondary">Step</button>
+        <button id="resetBtn" class="secondary">Reset</button>
+      </div>
+
+      <div class="visual card" id="visual" aria-live="polite" role="img" aria-label="Animated bars showing array values for bubble sort">
+        <!-- bars inserted by JS -->
+      </div>
+
+      <div class="stats">
+        <div class="stat">Comparisons: <strong id="comp">0</strong></div>
+        <div class="stat">Swaps: <strong id="swaps">0</strong></div>
+        <div class="stat">Pass: <strong id="pass">0</strong></div>
+        <div class="stat">Status: <strong id="status">Idle</strong></div>
+      </div>
+
+      <div class="footer">Tip: Use <kbd>Shuffle</kbd> to randomize values, then <kbd>Start</kbd>. You can pause and step through each comparison.</div>
+    </div>
+  </div>
+
+  <script>
+    // Bubble sort animation — single-file
+    const visual = document.getElementById('visual');
+    const sizeRange = document.getElementById('sizeRange');
+    const speedRange = document.getElementById('speedRange');
+    const sizeLabel = document.getElementById('sizeLabel');
+    const speedLabel = document.getElementById('speedLabel');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const stepBtn = document.getElementById('stepBtn');
+    const compEl = document.getElementById('comp');
+    const swapsEl = document.getElementById('swaps');
+    const passEl = document.getElementById('pass');
+    const statusEl = document.getElementById('status');
+
+    let arr = [];
+    let bars = [];
+    let animationHandle = null;
+    let paused = true;
+    let stepped = false;
+    let comparisons = 0;
+    let swaps = 0;
+    let currentPass = 0;
+
+    function setStatus(s){ statusEl.textContent = s }
+
+    function randArray(n){
+      const a = [];
+      for(let i=0;i<n;i++) a.push(Math.floor(Math.random()*100)+3);
+      return a;
+    }
+
+    function renderArray(a){
+      visual.innerHTML=''; bars=[];
+      const max = Math.max(...a);
+      a.forEach((v,i)=>{
+        const el = document.createElement('div');
+        el.className='bar';
+        // height relative to container
+        const pct = (v / max) * 100;
+        el.style.height = pct + '%';
+        el.dataset.value = v;
+        el.title = v;
+        // show small label when space allows
+        if(a.length <= 40) el.textContent = v;
+        visual.appendChild(el);
+        bars.push(el);
+      })
+    }
+
+    function updateStats(){ compEl.textContent = comparisons; swapsEl.textContent = swaps; passEl.textContent = currentPass }
+
+    function swapDOM(i,j){
+      const bi = bars[i];
+      const bj = bars[j];
+      // swap in DOM by swapping positions (replaceChild)
+      const pi = bi.parentNode;
+      const ni = bi.nextSibling === bj ? bi : bi.nextSibling;
+      pi.insertBefore(bj, bi);
+      pi.insertBefore(bi, ni);
+      // swap in bars array
+      [bars[i], bars[j]] = [bars[j], bars[i]];
+    }
+
+    function highlight(i, cls){ bars[i] && bars[i].classList.add(cls); }
+    function unhighlight(i, cls){ bars[i] && bars[i].classList.remove(cls); }
+
+    function sleep(ms){
+      return new Promise(r=>setTimeout(r, ms));
+    }
+
+    // speedRange: 1..100 -> convert to delay (ms)
+    function getDelay(){
+      const s = Number(speedRange.value); // 1 fast, 100 slow
+      // map to 6ms .. 650ms roughly
+      const delay = Math.round( (1 - (s-1)/99) * 650 );
+      return Math.max(6, delay);
+    }
+
+    // Bubble sort generator (yields each comparison decision)
+    function* bubbleGenerator(a){
+      const n = a.length;
+      for(let pass=0; pass<n-1; pass++){
+        let swapped=false;
+        for(let i=0;i<n-1-pass;i++){
+          yield {type:'compare', i, j:i+1, pass};
+          if(a[i] > a[i+1]){
+            // swap in array
+            const tmp = a[i]; a[i]=a[i+1]; a[i+1]=tmp;
+            swapped=true;
+            yield {type:'swap', i, j:i+1, pass};
+          }
+        }
+        yield {type:'passComplete', pass};
+        if(!swapped) break;
+      }
+      yield {type:'done'};
+    }
+
+    let generator = null;
+
+    async function runAnimation(){
+      if(!generator) generator = bubbleGenerator(arr.slice());
+      setStatus('Running');
+      paused = false;
+
+      while(true){
+        if(paused) { setStatus('Paused'); return; }
+
+        const next = generator.next();
+        if(next.done) { setStatus('Sorted'); return; }
+        const op = next.value;
+
+        if(op.type === 'compare'){
+          comparisons++;
+          currentPass = op.pass+1;
+          updateStats();
+          // highlight
+          highlight(op.i,'compare');
+          highlight(op.j,'compare');
+          await sleep(getDelay());
+          unhighlight(op.i,'compare');
+          unhighlight(op.j,'compare');
+
+          if(stepped){ paused=true; stepped=false; setStatus('Paused'); return; }
+        }
+        else if(op.type === 'swap'){
+          swaps++;
+          updateStats();
+          // animate swap
+          highlight(op.i,'swap');
+          highlight(op.j,'swap');
+          // swap heights and labels visually
+          const hi = bars[op.i].style.height;
+          const hj = bars[op.j].style.height;
+          bars[op.i].style.height = hj;
+          bars[op.j].style.height = hi;
+          // swap dataset values and text
+          const vi = bars[op.i].dataset.value;
+          const vj = bars[op.j].dataset.value;
+          bars[op.i].dataset.value = vj; bars[op.j].dataset.value = vi;
+          if(arr.length <= 40){ const ti = bars[op.i].textContent; bars[op.i].textContent = bars[op.j].textContent; bars[op.j].textContent = ti; }
+
+          await sleep(Math.max(30, getDelay()/1.6));
+          unhighlight(op.i,'swap');
+          unhighlight(op.j,'swap');
+
+          if(stepped){ paused=true; stepped=false; setStatus('Paused'); return; }
+        }
+        else if(op.type === 'passComplete'){
+          currentPass = op.pass+1;
+          updateStats();
+          await sleep( Math.min(150, getDelay()/2) );
+        }
+        else if(op.type === 'done'){
+          setStatus('Sorted');
+          return;
+        }
+      }
+    }
+
+    // Event wiring
+    sizeRange.addEventListener('input', ()=>{
+      sizeLabel.textContent = sizeRange.value;
+      createNewArray(Number(sizeRange.value));
+    });
+    speedRange.addEventListener('input', ()=>{ speedLabel.textContent = speedRange.value });
+    shuffleBtn.addEventListener('click', ()=>{ createNewArray(Number(sizeRange.value)); setStatus('Shuffled'); });
+    startBtn.addEventListener('click', async ()=>{
+      if(statusEl.textContent === 'Sorted'){ // if already sorted, re-generate
+        createNewArray(Number(sizeRange.value));
+      }
+      if(!generator) generator = bubbleGenerator(arr.slice());
+      paused = false; stepped=false;
+      await runAnimation();
+    });
+    pauseBtn.addEventListener('click', ()=>{ paused=true; setStatus('Paused'); });
+    resetBtn.addEventListener('click', ()=>{ createNewArray(Number(sizeRange.value)); setStatus('Idle'); comparisons=0;swaps=0;currentPass=0;updateStats(); generator=null; paused=true; });
+    stepBtn.addEventListener('click', async ()=>{
+      if(!generator) generator = bubbleGenerator(arr.slice());
+      stepped=true; paused=false; await runAnimation();
+    });
+
+    function createNewArray(n=30){
+      arr = randArray(n);
+      renderArray(arr);
+      comparisons=0;swaps=0;currentPass=0;updateStats();
+      generator = bubbleGenerator(arr.slice());
+    }
+
+    // init
+    createNewArray(Number(sizeRange.value));
+    setStatus('Idle');
+  </script>
+</body>
+</html>
